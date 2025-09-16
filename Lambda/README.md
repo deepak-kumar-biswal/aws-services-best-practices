@@ -65,3 +65,76 @@ lam = boto3.client("lambda")
 cfg = lam.get_function_configuration(FunctionName="prod-adenium-ingest")
 print(cfg["MemorySize"], cfg["Timeout"], cfg["Architectures"])
 ```
+
+
+## Service Architecture Patterns
+- Event-driven (S3/SNS/SQS/EventBridge)
+- API backend via API GW/ALB
+- Async pipelines with DLQ/on-failure destinations
+
+
+## Networking & VPC Guidance
+- Keep Lambda **out of VPC** unless needed; if in VPC, ensure adequate ENI capacity and endpoint usage
+
+
+## Monitoring & Observability (CW/X-Ray)
+- Enable Lambda Insights; structured logs; alarms on errors/throttles/duration; trace with X-Ray
+
+
+## Compliance & Governance Notes
+- Encrypt env vars with KMS; secrets in Secrets Manager/SSM; artifact signing
+
+
+## Disaster Recovery / Resiliency Patterns
+- Idempotent handlers; retries/backoff; regional duplication for critical flows
+
+
+## CI/CD Integration
+- SAM/CDK/Terraform pipelines; canary + linear traffic shift; provisioned concurrency for cold-start sensitive
+
+
+## Common Pitfalls / Anti-Patterns
+- Chatty functions; oversized packages; blocking on external HTTP; no DLQ
+
+
+## Reference Architectures & Diagrams
+### ASCII: API → Lambda → VPC DB (Private)
+
+Clients --HTTPS--> API GW --IAM/JWT--> Lambda (ARM64)
+                                   \--> VPC ENI --> RDS (TLS)
+
+- Draw.io: `diagrams/lambda-api-to-rds.drawio`
+
+
+## Security Threat Model
+- Overprivileged role → least-priv, permission boundaries
+- Data leakage in logs → scrubbing & scoped logging
+- SSRF via HTTP → egress controls/VPC
+
+
+## Performance Tuning Tips
+- Use **ARM64**; tune memory to leverage CPU; keep warm via provisioned concurrency; reuse SDK clients outside handler
+
+
+## Infrastructure as Code (CloudFormation & CDK)
+### CloudFormation
+```yaml
+Resources:
+  Fn:
+    Type: AWS::Lambda::Function
+    Properties:
+      Runtime: python3.12
+      Architectures: [ arm64 ]
+      MemorySize: 1024
+      Timeout: 30
+```
+
+### CDK (TypeScript)
+```ts
+import { aws_lambda as lambda } from 'aws-cdk-lib';
+new lambda.Function(this, 'Fn', { runtime: lambda.Runtime.PYTHON_3_12, architecture: lambda.Architecture.ARM_64, handler: 'app.handler', code: lambda.Code.fromAsset('build') });
+```
+
+
+## Cost Modeling Examples
+- Right-size memory; batch events; avoid excessive invocations; compare Provisioned vs On-Demand for p95 latency SLOs

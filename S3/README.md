@@ -80,3 +80,77 @@ s3 = boto3.client("s3")
 resp = s3.get_public_access_block(Bucket="prod-adenium-data")
 print(json.dumps(resp["PublicAccessBlockConfiguration"], indent=2))
 ```
+
+
+## Service Architecture Patterns
+- Private data lake with Access Points + MRAP
+- Static site via CloudFront **OAC**
+- Event-driven (S3 → SQS/Lambda)
+
+
+## Networking & VPC Guidance
+- Use **Gateway Endpoint** for S3; block public access; restrict bucket policy to VPC endpoints or CloudFront OAC
+
+
+## Monitoring & Observability (CW/X-Ray)
+- CloudTrail data events; S3 server access logs or Storage Lens; metrics on 4xx/5xx
+
+
+## Compliance & Governance Notes
+- Object Ownership = Bucket owner enforced; versioning + object lock (if required)
+
+
+## Disaster Recovery / Resiliency Patterns
+- CRR/SRR for DR; replication metrics; replicate delete markers per policy
+
+
+## CI/CD Integration
+- Bucket policies and lifecycle via IaC; validate policies pre-merge; block-public-access guardrails
+
+
+## Common Pitfalls / Anti-Patterns
+- Public buckets; ACLs enabled; millions of tiny files; no lifecycle policies
+
+
+## Reference Architectures & Diagrams
+### ASCII: Private S3 with Access via VPC Endpoints
+
+ [App Subnet] --(Interface EP: S3 Access Point)*--> [VPC] --(GW Endpoint)--> [S3 Bucket]
+   * or use Access Point + OAC via CloudFront for public distribution
+
+- Draw.io: `diagrams/s3-private.drawio`
+
+
+## Security Threat Model
+- Public exposure → **Block Public Access/OAC**
+- Data exfiltration → endpoint/bucket policy conditions
+- Integrity → versioning/MFA delete
+
+
+## Performance Tuning Tips
+- Use **multipart**; parallel PUTs; S3 Transfer Acceleration when needed
+
+
+## Infrastructure as Code (CloudFormation & CDK)
+### CloudFormation
+```yaml
+Resources:
+  Bucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: prod-adenium-data
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+```
+
+### CDK (TypeScript)
+```ts
+import { Stack } from 'aws-cdk-lib';
+import { aws_s3 as s3 } from 'aws-cdk-lib';
+const b = new s3.Bucket(this, 'Data', { blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL, enforceSSL: true });
+```
+
+
+## Cost Modeling Examples
+- Lifecycle to IA/Glacier; Intelligent-Tiering for unknown patterns; estimate Athena scan saved by Parquet/Compression
