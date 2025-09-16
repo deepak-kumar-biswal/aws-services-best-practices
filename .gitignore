@@ -1,0 +1,10 @@
+# Python/Node build artifacts
+__pycache__/
+*.pyc
+node_modules/
+dist/
+build/
+.DS_Store
+.terraform/
+.terraform.lock.hcl
+*.zip
